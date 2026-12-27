@@ -194,7 +194,11 @@ pub struct DryDock;
 
 impl DryDock {
     /// Take an agent offline into dry dock.
-    pub fn dock(dockyard: &mut Dockyard, agent_id: AgentId, timestamp: u64) -> Result<(), &'static str> {
+    pub fn dock(
+        dockyard: &mut Dockyard,
+        agent_id: AgentId,
+        timestamp: u64,
+    ) -> Result<(), &'static str> {
         let agent = dockyard
             .active
             .remove(&agent_id)
@@ -207,7 +211,11 @@ impl DryDock {
     }
 
     /// Release an agent from dry dock back to active service.
-    pub fn release(dockyard: &mut Dockyard, agent_id: AgentId, timestamp: u64) -> Result<(), &'static str> {
+    pub fn release(
+        dockyard: &mut Dockyard,
+        agent_id: AgentId,
+        timestamp: u64,
+    ) -> Result<(), &'static str> {
         let agent = dockyard
             .docked
             .remove(&agent_id)
@@ -296,7 +304,10 @@ impl RepairBillDiagnostic {
             if all_same {
                 let indices: Vec<usize> = (0..agent.state.len()).collect();
                 issues.push(Issue {
-                    description: format!("State stagnation: all {} values identical", agent.state.len()),
+                    description: format!(
+                        "State stagnation: all {} values identical",
+                        agent.state.len()
+                    ),
                     severity: Severity::High,
                     affected_indices: indices,
                 });
@@ -325,7 +336,10 @@ impl RepairBillDiagnostic {
         let zero_ratio = zero_count as f64 / agent.state.len().max(1) as f64;
         if zero_ratio > 0.8 && agent.state.len() > 3 {
             issues.push(Issue {
-                description: format!("Excessive passivity: {:.0}% zero states", zero_ratio * 100.0),
+                description: format!(
+                    "Excessive passivity: {:.0}% zero states",
+                    zero_ratio * 100.0
+                ),
                 severity: Severity::Low,
                 affected_indices: (0..agent.state.len())
                     .filter(|&i| agent.state[i] == Ternary::Zero)
@@ -334,12 +348,15 @@ impl RepairBillDiagnostic {
         }
 
         // Compute effort and priority
-        let estimated_effort = issues.iter().map(|i| match i.severity {
-            Severity::Low => 1.0,
-            Severity::Medium => 3.0,
-            Severity::High => 5.0,
-            Severity::Critical => 10.0,
-        }).sum();
+        let estimated_effort = issues
+            .iter()
+            .map(|i| match i.severity {
+                Severity::Low => 1.0,
+                Severity::Medium => 3.0,
+                Severity::High => 5.0,
+                Severity::Critical => 10.0,
+            })
+            .sum();
 
         let priority = if critical_count > 0 {
             Priority::Emergency
@@ -386,8 +403,16 @@ pub struct RefitPlanner;
 impl RefitPlanner {
     /// Create a refit plan that balances an agent's state.
     pub fn plan_balance(agent: &Agent) -> RefitPlan {
-        let neg_count = agent.state.iter().filter(|t| **t == Ternary::Negative).count();
-        let pos_count = agent.state.iter().filter(|t| **t == Ternary::Positive).count();
+        let neg_count = agent
+            .state
+            .iter()
+            .filter(|t| **t == Ternary::Negative)
+            .count();
+        let pos_count = agent
+            .state
+            .iter()
+            .filter(|t| **t == Ternary::Positive)
+            .count();
         let zero_count = agent.state.iter().filter(|t| **t == Ternary::Zero).count();
 
         let mut modifications = Vec::new();
@@ -398,7 +423,9 @@ impl RefitPlanner {
             let excess = pos_count - neg_count - zero_count;
             let mut converted = 0;
             for (i, t) in agent.state.iter().enumerate() {
-                if converted >= excess { break; }
+                if converted >= excess {
+                    break;
+                }
                 if *t == Ternary::Positive && (i % 2 == 0) {
                     modifications.push(Modification {
                         index: i,
@@ -417,7 +444,9 @@ impl RefitPlanner {
             let excess = neg_count - pos_count - zero_count;
             let mut converted = 0;
             for (i, t) in agent.state.iter().enumerate() {
-                if converted >= excess { break; }
+                if converted >= excess {
+                    break;
+                }
                 if *t == Ternary::Negative && (i % 2 == 0) {
                     modifications.push(Modification {
                         index: i,
@@ -486,7 +515,11 @@ impl MaintenanceSchedule {
 
     /// Check if an agent is due for maintenance.
     pub fn is_due(&self, agent_id: AgentId, current_tick: u64) -> bool {
-        let interval = self.intervals.get(&agent_id).copied().unwrap_or(self.default_interval);
+        let interval = self
+            .intervals
+            .get(&agent_id)
+            .copied()
+            .unwrap_or(self.default_interval);
         let last = self.last_maintenance.get(&agent_id).copied().unwrap_or(0);
         current_tick >= last + interval
     }
@@ -555,7 +588,11 @@ impl SalvageYard {
     /// Find parts matching a specific ternary value, sorted by quality.
     pub fn find_parts(&self, value: Ternary) -> Vec<&SalvagedPart> {
         let mut matching: Vec<_> = self.parts.iter().filter(|p| p.value == value).collect();
-        matching.sort_by(|a, b| b.quality.partial_cmp(&a.quality).unwrap_or(std::cmp::Ordering::Equal));
+        matching.sort_by(|a, b| {
+            b.quality
+                .partial_cmp(&a.quality)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
         matching
     }
 
@@ -571,9 +608,16 @@ impl SalvageYard {
 
     /// Remove and return the best part matching a value.
     pub fn take_best(&mut self, value: Ternary) -> Option<SalvagedPart> {
-        let best_idx = self.parts.iter().enumerate()
+        let best_idx = self
+            .parts
+            .iter()
+            .enumerate()
             .filter(|(_, p)| p.value == value)
-            .max_by(|(_, a), (_, b)| a.quality.partial_cmp(&b.quality).unwrap_or(std::cmp::Ordering::Equal))
+            .max_by(|(_, a), (_, b)| {
+                a.quality
+                    .partial_cmp(&b.quality)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
             .map(|(i, _)| i)?;
         Some(self.parts.remove(best_idx))
     }
@@ -706,21 +750,38 @@ mod tests {
     fn test_diagnose_stagnation() {
         let agent = Agent::new(1, vec![Ternary::Positive; 5]);
         let bill = RepairBillDiagnostic::diagnose(&agent);
-        assert!(bill.issues.iter().any(|i| i.description.contains("stagnation")));
+        assert!(bill
+            .issues
+            .iter()
+            .any(|i| i.description.contains("stagnation")));
     }
 
     #[test]
     fn test_diagnose_oscillation() {
-        let agent = Agent::new(1, vec![Ternary::Negative, Ternary::Positive, Ternary::Negative, Ternary::Positive]);
+        let agent = Agent::new(
+            1,
+            vec![
+                Ternary::Negative,
+                Ternary::Positive,
+                Ternary::Negative,
+                Ternary::Positive,
+            ],
+        );
         let bill = RepairBillDiagnostic::diagnose(&agent);
-        assert!(bill.issues.iter().any(|i| i.description.contains("oscillation")));
+        assert!(bill
+            .issues
+            .iter()
+            .any(|i| i.description.contains("oscillation")));
     }
 
     #[test]
     fn test_diagnose_passivity() {
         let agent = Agent::new(1, vec![Ternary::Zero; 10]);
         let bill = RepairBillDiagnostic::diagnose(&agent);
-        assert!(bill.issues.iter().any(|i| i.description.contains("passivity")));
+        assert!(bill
+            .issues
+            .iter()
+            .any(|i| i.description.contains("passivity")));
     }
 
     #[test]
@@ -780,7 +841,10 @@ mod tests {
     #[test]
     fn test_salvage_find_parts() {
         let mut yard = SalvageYard::new();
-        let agent = Agent::new(1, vec![Ternary::Positive, Ternary::Positive, Ternary::Negative]);
+        let agent = Agent::new(
+            1,
+            vec![Ternary::Positive, Ternary::Positive, Ternary::Negative],
+        );
         yard.salvage(&agent);
         let pos_parts = yard.find_parts(Ternary::Positive);
         assert_eq!(pos_parts.len(), 2);
