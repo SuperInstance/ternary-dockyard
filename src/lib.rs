@@ -125,8 +125,12 @@ impl Dockyard {
 
     /// Register a new agent into active service.
     pub fn register(&mut self, state: Vec<Ternary>) -> AgentId {
-        let id = self.next_id;
-        self.next_id += 1;
+        // Skip ids already taken by `register_agent`.
+        let mut id = self.next_id;
+        while self.get_agent(id).is_some() {
+            id = id.wrapping_add(1);
+        }
+        self.next_id = id.wrapping_add(1);
         let agent = Agent::new(id, state);
         self.active.insert(id, agent);
         id
@@ -135,6 +139,8 @@ impl Dockyard {
     /// Register a pre-built agent.
     pub fn register_agent(&mut self, agent: Agent) -> AgentId {
         let id = agent.id;
+        // Replaces any agent with this id, docked or active.
+        self.docked.remove(&id);
         self.active.insert(id, agent);
         id
     }
@@ -276,7 +282,8 @@ impl RepairBillDiagnostic {
         let mut high_count = 0usize;
 
         // Check health
-        if agent.health < 0.2 {
+        // A health that is not a number is unknown, never fine.
+        if agent.health.is_nan() || agent.health < 0.2 {
             issues.push(Issue {
                 description: "Agent health critically low".to_string(),
                 severity: Severity::Critical,
@@ -463,7 +470,7 @@ impl RefitPlanner {
         RefitPlan {
             agent_id: agent.id,
             new_state,
-            target_generation: agent.generation + 1,
+            target_generation: agent.generation.saturating_add(1),
             modifications,
         }
     }
@@ -521,17 +528,21 @@ impl MaintenanceSchedule {
             .copied()
             .unwrap_or(self.default_interval);
         let last = self.last_maintenance.get(&agent_id).copied().unwrap_or(0);
-        current_tick >= last + interval
+        current_tick >= last.saturating_add(interval)
     }
 
     /// Get all agents due for maintenance at the given tick.
     pub fn due_agents(&self, current_tick: u64) -> Vec<AgentId> {
-        let mut due = Vec::new();
-        for &agent_id in self.intervals.keys() {
-            if self.is_due(agent_id, current_tick) {
-                due.push(agent_id);
-            }
-        }
+        // Every agent the schedule has heard of, with or without its own interval.
+        let mut due: Vec<AgentId> = self
+            .intervals
+            .keys()
+            .chain(self.last_maintenance.keys())
+            .copied()
+            .filter(|&id| self.is_due(id, current_tick))
+            .collect();
+        due.sort_unstable();
+        due.dedup();
         due
     }
 
@@ -633,6 +644,7 @@ impl Default for SalvageYard {
 mod tests {
     use super::*;
 
+    #[allow(dead_code)]
     fn make_agent(id: AgentId, state: Vec<Ternary>) -> Agent {
         Agent::new(id, state)
     }
